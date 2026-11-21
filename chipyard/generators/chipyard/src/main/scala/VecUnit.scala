@@ -10,17 +10,22 @@ case class VecUnitParams(
   require(d > 0 && elemWidth > 0)
 }
 
-object MyVecISA {
+object VecISA {
   val NOP     = 0x00
   val VEC_VEC_ADD = 0x01
-  
+  val VEC_VEC_MUL = 0x02 // element wise
+  val SCALAR_VEC_ADD = 0x03
+  val SCALAR_VEC_MUL = 0x04
+  val VEC_VEC_DOT = 0x05
 }
 
 class VecUnitIO(p: VecUnitParams) extends Bundle {
   // One vector in, with the slot (0 or 1) it should be stored into
   val in = Flipped(Decoupled(new Bundle {
-    val vec  = Vec(p.d, UInt(p.elemWidth.W))
-    val slot = UInt(1.W)
+    val vec  = Vec(2, Vec(p.d, UInt(p.elemWidth.W)))
+    val slotMask = UInt(2.W)
+    val op = UInt(8.W)
+    val scalar = UInt(p.elemWidth.W)
   }))
   // One vector out
   val out = Decoupled(Vec(p.d, UInt(p.elemWidth.W)))
@@ -30,30 +35,65 @@ class VecUnitIO(p: VecUnitParams) extends Bundle {
 
 class VecUnit(p: VecUnitParams) extends Module {
   val io = IO(new VecUnitIO(p))
+  val w = p.elemWidth
 
   // Storage for two vectors
-  val store = Reg(Vec(2, Vec(p.d, UInt(p.elemWidth.W))))
+  val store = Reg(Vec(2, Vec(p.d, UInt(w.W))))
   val valid = RegInit(VecInit(Seq.fill(2)(false.B)))
   io.slotValid := valid
 
-  // Write path: store the incoming vector into the selected slot
-  io.in.ready := true.B
-  when(io.in.fire) {
-    store(io.in.bits.slot) := io.in.bits.vec
-    valid(io.in.bits.slot) := true.B
-  }
+  // Latched op state
+  val opReg       = RegInit(VecISA.NOP.U(8.W))
+  val scalarReg   = Reg(UInt(w.W))
+  val execPending = RegInit(false.B)
 
-  // Output path: runs once both slots are filled
-  val outReg      = Reg(Vec(p.d, UInt(p.elemWidth.W)))
+  // Result
+  val outReg      = Reg(Vec(p.d, UInt(w.W)))
   val outValid    = RegInit(false.B)
   val bothValid   = valid(0) && valid(1)
 
-  when(bothValid && !outValid) {
-    // TODO: replace with your real operation on store(0) and store(1)
-    for (i <- 0 until p.d) {
-      outReg(i) := store(0)(i) + store(1)(i)   // placeholder: elementwise add
+  // Write path: store the incoming vector into the selected slot
+  io.in.ready := !execPending && !outValid
+  when(io.in.fire) {
+    // two input vectors -> able to two to either vector reg every cycle
+    for (i <- 0 until 2) {
+      when(io.in.bits.slotMask(i)) {
+        store(i)  := io.in.bits.vec(i)
+        valid(i)  := true.B
+      }
     }
-    outValid := true.B
+    opReg       := io.in.bits.op
+    scalarReg   := io.in.bits.scalar
+    execPending := io.in.bits.op =/= VecISA.NOP.U
+  }  
+
+  // compute
+  val a = store(0)
+  val b = store(1)
+
+  when(execPending) {
+    execPending := false.B
+    outValid    := true.B
+    outReg.foreach(_ := 0.U)   // default: zeros
+
+    switch(opReg) {
+      is(VecISA.VEC_VEC_ADD.U) {
+        for (i <- 0 until p.d) outReg(i) := a(i) +% b(i)
+      }
+      is(VecISA.VEC_VEC_MUL.U) {
+        for (i <- 0 until p.d) outReg(i) := (a(i) * b(i))(w - 1, 0)
+      }
+      is(VecISA.SCALAR_VEC_ADD.U) {
+        for (i <- 0 until p.d) outReg(i) := a(i) +% scalarReg
+      }
+      is(VecISA.SCALAR_VEC_MUL.U) {
+        for (i <- 0 until p.d) outReg(i) := (a(i) * scalarReg)(w - 1, 0)
+      }
+      is(VecISA.VEC_VEC_DOT.U) {
+        val prods = (0 until p.d).map(i => (a(i) * b(i))(w - 1, 0))
+        outReg(0) := prods.reduce(_ +% _)   // linear chain; switch to a tree if timing needs it
+      }
+    }
   }
 
   io.out.valid := outValid
