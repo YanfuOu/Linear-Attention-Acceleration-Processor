@@ -14,7 +14,7 @@ object VecISA {
   val NOP     = 0x00
   val VEC_VEC_ADD = 0x01
   val VEC_VEC_MUL = 0x02 // element wise
-  val SCALAR_VEC_ADD = 0x03
+  // val SCALAR_VEC_ADD = 0x03
   val SCALAR_VEC_MUL = 0x04
   val VEC_VEC_DOT = 0x05
 }
@@ -50,9 +50,14 @@ class VecUnit(p: VecUnitParams) extends Module {
   // Result
   val outReg      = Reg(Vec(p.d, UInt(w.W)))
   val outValid    = RegInit(false.B)
-  val bothValid   = valid(0) && valid(1)
+  // val bothValid   = valid(0) && valid(1)
 
   // Write path: store the incoming vector into the selected slot
+
+  val knownOps = Seq(VecISA.VEC_VEC_ADD, VecISA.VEC_VEC_MUL,
+                   VecISA.SCALAR_VEC_MUL, VecISA.VEC_VEC_DOT)
+  val opKnown  = knownOps.map(o => io.in.bits.op === o.U).reduce(_ || _)
+
   io.in.ready := !execPending && !outValid
   when(io.in.fire) {
     // two input vectors -> able to two to either vector reg every cycle
@@ -64,7 +69,7 @@ class VecUnit(p: VecUnitParams) extends Module {
     }
     opReg       := io.in.bits.op
     scalarReg   := io.in.bits.scalar
-    execPending := io.in.bits.op =/= VecISA.NOP.U
+    execPending := opKnown
   }  
 
   // compute
@@ -78,20 +83,17 @@ class VecUnit(p: VecUnitParams) extends Module {
 
     switch(opReg) {
       is(VecISA.VEC_VEC_ADD.U) {
-        for (i <- 0 until p.d) outReg(i) := a(i) +% b(i)
+        for (i <- 0 until p.d) outReg(i) := a(i) + b(i)
       }
       is(VecISA.VEC_VEC_MUL.U) {
         for (i <- 0 until p.d) outReg(i) := (a(i) * b(i))(w - 1, 0)
-      }
-      is(VecISA.SCALAR_VEC_ADD.U) {
-        for (i <- 0 until p.d) outReg(i) := a(i) +% scalarReg
       }
       is(VecISA.SCALAR_VEC_MUL.U) {
         for (i <- 0 until p.d) outReg(i) := (a(i) * scalarReg)(w - 1, 0)
       }
       is(VecISA.VEC_VEC_DOT.U) {
         val prods = (0 until p.d).map(i => (a(i) * b(i))(w - 1, 0))
-        outReg(0) := prods.reduce(_ +% _)   // linear chain; switch to a tree if timing needs it
+        outReg(0) := prods.reduce(_ + _)   // linear chain; switch to a tree if timing needs it
       }
     }
   }
@@ -100,7 +102,7 @@ class VecUnit(p: VecUnitParams) extends Module {
   io.out.bits  := outReg
   when(io.out.fire) {
     outValid := false.B
-    valid(0) := false.B   // free both slots once the result is consumed
-    valid(1) := false.B
+    // valid(0) := false.B   // free both slots once the result is consumed
+    // valid(1) := false.B
   }
 }
