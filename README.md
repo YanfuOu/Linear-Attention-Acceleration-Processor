@@ -60,6 +60,11 @@ bash /opt/mounted-chipyard/automation-scripts/run-mymult.sh
 ```bash
 bash /opt/mounted-chipyard/automation-scripts/run-outer-product-unit.sh
 ```
+7. The LinearAttention module has a random test against the Python reference model (`chipyard/python/`, mounted at `/opt/mounted-chipyard/python`). `gen_vectors.py` makes random inputs and golden outputs, and `LinearAttentionRandomSpec` simulates the module on them and compares. The script copies the latest generators before it runs sbt. Use `LA_SEED` to replay a failure, `LA_N` to set the number of cases and `LA_MAX=10` to get small, readable values:
+```bash
+bash /opt/mounted-chipyard/automation-scripts/run-linear-attention-random.sh
+LA_SEED=42 LA_N=100 bash /opt/mounted-chipyard/automation-scripts/run-linear-attention-random.sh
+```
 
 # Workflow V1 - Pulling the Build LARP Container and Running it Using Docker Commands  
 ## Chipyard container

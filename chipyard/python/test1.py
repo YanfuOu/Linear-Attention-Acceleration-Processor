@@ -3,7 +3,7 @@
 Fixed test case for the linear attention update. These are the exact inputs hard-coded in
 LinearAttentionFixedSpec.scala. Run it next to linear_attention.py:
 
-    python3 fixed_case.py
+    python3 test1.py
 """
 import numpy as np
 from linear_attention import linear_attention_columns, linear_attention_matrix, vec
