@@ -19,17 +19,30 @@ object VecISA {
   val VEC_VEC_DOT = 0x05
 }
 
+// class VecUnitIO(p: VecUnitParams) extends Bundle {
+//   // One vector in, with the slot (0 or 1) it should be stored into
+//   val in = Flipped(Decoupled(new Bundle {
+//     val vec  = Vec(2, Vec(p.d, UInt(p.elemWidth.W)))
+//     val slotMask = UInt(2.W)
+//     val op = UInt(8.W)
+//     val scalar = UInt(p.elemWidth.W)
+//   }))
+//   // One vector out
+//   val out = Decoupled(Vec(p.d, UInt(p.elemWidth.W)))
+//   // Status: which of the two storage slots hold valid data
+//   val slotValid = Output(Vec(2, Bool()))
+// }
+
+class VecUnitCmd(p: VecUnitParams) extends Bundle {
+  val vec      = Vec(2, Vec(p.d, UInt(p.elemWidth.W)))
+  val slotMask = UInt(2.W)
+  val op       = UInt(8.W)
+  val scalar   = UInt(p.elemWidth.W)
+}
+
 class VecUnitIO(p: VecUnitParams) extends Bundle {
-  // One vector in, with the slot (0 or 1) it should be stored into
-  val in = Flipped(Decoupled(new Bundle {
-    val vec  = Vec(2, Vec(p.d, UInt(p.elemWidth.W)))
-    val slotMask = UInt(2.W)
-    val op = UInt(8.W)
-    val scalar = UInt(p.elemWidth.W)
-  }))
-  // One vector out
-  val out = Decoupled(Vec(p.d, UInt(p.elemWidth.W)))
-  // Status: which of the two storage slots hold valid data
+  val in        = Flipped(Decoupled(new VecUnitCmd(p)))
+  val out       = Decoupled(Vec(p.d, UInt(p.elemWidth.W)))
   val slotValid = Output(Vec(2, Bool()))
 }
 

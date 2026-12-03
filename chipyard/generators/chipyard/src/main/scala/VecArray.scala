@@ -3,23 +3,23 @@ package chipyard.example
 import chisel3._
 import chisel3.util._
 
-case class VecArrayParams(
-  m: Int = 4,  // rows
-  n: Int = 4,  // columns
+case class VecMatrixParams(
+  rows: Int = 16,
+  cols: Int = 16,
   unit: VecUnitParams = VecUnitParams()
 ) {
-  require(n > 0 && m > 0)
+  require(rows > 0 && cols > 0)
 }
 
-class VecArray(p: VecArrayParams) extends Module {
-  // One independent VecUnitIO per lane (directions carry over from VecUnitIO)
+class VecMatrix(p: VecMatrixParams) extends Module {
   val io = IO(new Bundle {
-    val lanes = Vec(p.n, new VecUnitIO(p.unit))
+    val units = Vec(p.rows, Vec(p.cols, new VecUnitIO(p.unit)))
   })
 
-  val units = Seq.fill(p.n)(Module(new VecUnit(p.unit)))
+  // grid(r)(c) is the VecUnit at row r, column c
+  val grid = Seq.tabulate(p.rows, p.cols)((r, c) => Module(new VecUnit(p.unit)))
 
-  for (i <- 0 until p.n) {
-    units(i).io <> io.lanes(i)
+  for (r <- 0 until p.rows; c <- 0 until p.cols) {
+    grid(r)(c).io <> io.units(r)(c)
   }
 }
